@@ -28,6 +28,7 @@ import dev.langchain4j.model.chat.ChatModel;
 import dev.langchain4j.model.chat.request.ChatRequest;
 import dev.langchain4j.model.chat.request.ResponseFormat;
 import dev.langchain4j.model.chat.request.json.JsonSchema;
+import dev.langchain4j.model.chat.response.ChatResponse;
 import io.actor4j.core.actors.ResourceActor;
 
 public abstract class ChatModelResourceActor extends ResourceActor {
@@ -67,6 +68,19 @@ public abstract class ChatModelResourceActor extends ResourceActor {
 	 * @return the answer (JSON text, if a schema was given)
 	 */
 	public String chat(String system, String user, JsonSchema schema) {
+		return chatResponse(system, user, schema).aiMessage().text();
+	}
+
+	/**
+	 * Like {@link #chat(String, String, JsonSchema)}, but returns the whole response of the model,
+	 * e.g. for the used tokens ({@link ChatResponse#tokenUsage()}, may be null).
+	 *
+	 * @param system system message, may be null
+	 * @param user user message
+	 * @param schema requested JSON schema of the answer, null for free text
+	 * @return the response of the model
+	 */
+	public ChatResponse chatResponse(String system, String user, JsonSchema schema) {
 		ChatRequest.Builder request = ChatRequest.builder();
 		if (system!=null)
 			request.messages(SystemMessage.from(system), UserMessage.from(user));
@@ -76,7 +90,7 @@ public abstract class ChatModelResourceActor extends ResourceActor {
 		if (schema!=null)
 			request.responseFormat(ResponseFormat.builder().type(JSON).jsonSchema(schema).build());
 
-		return model.chat(request.build()).aiMessage().text();
+		return model.chat(request.build());
 	}
 
 	// answer to the pod
@@ -103,11 +117,25 @@ public abstract class ChatModelResourceActor extends ResourceActor {
 	 * @return the answer as JSON text
 	 */
 	public String chatJson(String system, String user, String schemaName) {
+		return chat(system, user, jsonSchemaOrFail(schemaName));
+	}
+
+	/**
+	 * Like {@link #chatJson(String, String, String)}, but returns the whole response of the model
+	 * (JSON text and used tokens).
+	 *
+	 * @param schemaName name of the schema
+	 * @return the response of the model
+	 */
+	public ChatResponse chatJsonResponse(String system, String user, String schemaName) {
+		return chatResponse(system, user, jsonSchemaOrFail(schemaName));
+	}
+
+	protected JsonSchema jsonSchemaOrFail(String schemaName) {
 		JsonSchema schema = jsonSchemas.get(schemaName);
 		if (schema==null)
 			throw new IllegalArgumentException("unknown JSON schema '" + schemaName + "', registered: " + jsonSchemas.keySet());
-
-		return chat(system, user, schema);
+		return schema;
 	}
 
 	/**
